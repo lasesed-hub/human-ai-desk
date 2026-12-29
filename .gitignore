@@ -1,0 +1,32 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
+.idea/
+.vscode/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# human-ai-desk local state (never commit audit logs, state or generated artifacts)
+.human-ai-desk/
+generated/
+*.wsb
+*.rdp
+audit.jsonl
+state.json
+
+# Local scratch / env
+.env
+.env.*
+*.log
+tool-results/
