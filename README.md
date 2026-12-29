@@ -129,10 +129,9 @@ python3 -m human_ai_desk hud --html                 # 터미널 HUD + HTML HUD �
 
 ```bash
 # 1) Windows Sandbox — 네트워크/클립보드/호스트 폴더는 기본 차단, 명시할 때만 허용
-python3 -m human_ai_desk init-sandbox --mode win-sandbox \
-  --shared-folder "C:\shared\ai-exchange"     # 기본 읽기 전용, --shared-write로 쓰기 허용
-  # 선택: --network / --clipboard / --command "cmd.exe /c echo ready"
-# → 생성된 open-sandbox.cmd (또는 ai-sandbox.wsb)를 Windows에서 직접 실행
+#    선택 옵션: --shared-folder "C:\shared\ai-exchange" --shared-write --network --clipboard --command "cmd.exe /c echo ready"
+python3 -m human_ai_desk init-sandbox --mode win-sandbox --shared-folder "C:\shared\ai-exchange"
+# → 공유 폴더는 기본 읽기 전용(--shared-write로 쓰기 허용). 생성된 open-sandbox.cmd (또는 ai-sandbox.wsb)를 Windows에서 직접 실행
 
 # 2) Windows 가상 데스크톱 — 소프트 분리
 python3 -m human_ai_desk init-sandbox --mode win-virtual-desktop --ai-command "code C:\ai"
