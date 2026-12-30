@@ -209,11 +209,28 @@ def cmd_killswitch(args: argparse.Namespace, home: Path) -> int:
         else:
             _console_wait(ks)
         print(ksmod.render_status(ks.status()))
+        if ks.state == ksmod.SwitchState.RELEASE_FAILED:
+            print(
+                f"오류: 입력 잠금 해제에 실패했습니다 — 장치가 아직 차단된 상태일 수 있습니다: "
+                f"{ks.last_adapter_error}",
+                file=sys.stderr,
+            )
+            print(
+                "      장치를 수동으로 되돌린 뒤(Linux: `xinput enable <id>`) 다시 실행하세요. "
+                "해제가 확인될 때까지 상태는 release_failed 입니다.",
+                file=sys.stderr,
+            )
+            return EXIT_ERR
         if ks.last_adapter_error:
             print(f"경고: 어댑터 해제 중 문제: {ks.last_adapter_error}", file=sys.stderr)
+            return EXIT_ERR
         return EXIT_OK
     finally:
-        ks.release("manual")
+        # Only attempt the normal cleanup release while still armed. A failed
+        # release stays in release_failed (reported with exit code 2 above) and
+        # is never silently retried into a false "released" state.
+        if ks.state == ksmod.SwitchState.ARMED:
+            ks.release("manual")
         ks.restore_sigint_handler()
 
 

@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white)](#-기술-스택)
 [![Dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](#-기술-스택)
-[![Tests: 163 passing](https://img.shields.io/badge/tests-163%20passing-success.svg)](#-테스트)
+[![Tests: 168 passing](https://img.shields.io/badge/tests-168%20passing-success.svg)](#-테스트)
 
 ---
 
@@ -18,7 +18,7 @@ Python 3.9+ 표준 라이브러리만으로 동작하며 외부 패키지·계�
 - 🧩 **작업공간 분리 4모드** — `win-sandbox`(Windows Sandbox `.wsb` 자동 생성) · `win-virtual-desktop`(Win+Ctrl 가상 데스크톱 스크립트) · `rdp`(별도 VM/PC `.rdp`) · `linux-xvfb`(헤드리스 Xvfb + localhost VNC). `init-sandbox`가 스크립트를 생성하고, `switch`가 전환 안내와 HUD를 갱신합니다.
 - 🖥️ **전환 HUD** — 터미널 배너(`hud`)와 자체 완결 HTML HUD(`~/.human-ai-desk/generated/hud.html`)로 지금이 **👤 사람 작업창**인지 **🤖 AI 전용 작업공간**인지 색으로 구분합니다.
 - 🔍 **100% 로컬 · 자동 실행 없음** — 생성된 `.wsb`/`.ps1`/`.sh`/`.cmd`/`.rdp`는 **사용자가 검토한 뒤 직접 실행**합니다. 이 도구는 어떤 스크립트도 대신 실행하지 않습니다.
-- 🧪 **163개 단위 테스트** — 실제 키보드/마우스·네트워크·외부 명령을 건드리지 않고 전부 임시 폴더에서 검증합니다.
+- 🧪 **168개 단위 테스트** — 실제 키보드/마우스·네트워크·외부 명령을 건드리지 않고 전부 임시 폴더에서 검증합니다.
 
 ### At a glance (English)
 
@@ -48,8 +48,8 @@ AI에게 일을 맡기다 보면 "지금 내가 쓰는 화면/키보드가 나�
 | **기본은 시뮬레이션** | 아무 옵션 없이 실행하면 `DryRunAdapter`로 동작 — 실제 OS 입력을 건드리지 않고 상태 전이·타이머·해제 경로만 검증합니다. |
 | **live는 이중 옵트인** | 실제 차단은 `--live --i-understand-risk`(라이브러리: `dry_run=False, confirm_live=True`)를 **둘 다** 명시해야만 켜집니다. |
 | **해제 경로 4가지** | ① 자동 해제 타이머(항상 동작) ② 복구 단축키 **Esc ×3 (2초 이내)** ③ 마우스 해제(**`--ui` 오버레이 버튼 클릭** 또는 시뮬레이션 왼쪽 3연타) ④ **Ctrl+C(SIGINT)** |
-| **실패해도 풀림** | 어댑터 해제가 실패하면 `last_adapter_error`와 감사 로그에 기록합니다. Linux `xinput` 어댑터는 비활성화 도중 실패하면 이미 끈 장치를 즉시 되돌립니다. |
-| **감사 로그** | `arm` / `release` / `arm_failed` / `adapter_unblock_failed`가 모두 `~/.human-ai-desk/audit.jsonl`에 남습니다. |
+| **해제 실패를 성공으로 덮지 않음** | 어댑터 해제가 실패해 장치가 차단된 채 남으면 상태를 `release_failed`로 두고 `release()`는 `False`·CLI는 종료 코드 2를 반환하며 `last_adapter_error`와 감사 로그(`adapter_unblock_failed`, `release_failed`)에 기록합니다. `release()`를 다시 호출해 재시도할 수 있고, 실패 중에는 재무장(`arm`)을 거부합니다. Linux `xinput` 어댑터는 비활성화 도중 실패하면 이미 끈 장치를 즉시 되돌립니다. |
+| **감사 로그** | `arm` / `release` / `arm_failed` / `adapter_unblock_failed` / `release_failed`가 모두 `~/.human-ai-desk/audit.jsonl`에 남습니다. |
 | **프로세스와 함께 종료** | Windows 후크는 프로세스가 종료되면 OS가 자동 제거합니다. 컨텍스트 매니저(`with KillSwitch(...)`)와 CLI `finally`도 해제를 보장합니다. |
 
 ### 빠른 데모 (실제 입력 차단 없음)
@@ -100,7 +100,7 @@ python3 -m human_ai_desk killswitch --live --adapter linux-xinput --i-understand
   xinput list --short          # 비활성화된 키보드 id 확인
   xinput enable <id>           # 다시 활성화
   ```
-  로그아웃/재부팅으로도 복구됩니다. 정상 경로(타이머 만료·Ctrl+C)는 항상 `enable`까지 실행합니다.
+  로그아웃/재부팅으로도 복구됩니다. 정상 경로(타이머 만료·Ctrl+C)는 항상 `enable`까지 실행하며, 일부 장치의 `enable`이 실패하면 상태를 `released`로 바꾸지 않고 `release_failed`(CLI 종료 코드 2)로 남겨 수동 복구·재시도를 안내합니다.
 - **dry-run**: 아무 것도 실제로 바뀌지 않으므로 복구가 필요 없습니다.
 
 ---
@@ -239,7 +239,7 @@ python3 -m human_ai_desk init-sandbox --mode linux-xvfb --vnc --ai-command "code
 - **테스트 실행**
 
   ```bash
-  python3 -m unittest discover -s tests -v     # 163 tests, ~1s, 의존성 0
+  python3 -m unittest discover -s tests -v     # 168 tests, ~1s, 의존성 0
   ```
 
   테스트는 실제 키보드/마우스를 건드리지 않으며(가짜 러너·Mock 어댑터 사용), 외부 명령을 실행하지 않고(생성 단계에서 `subprocess.run`/`Popen`/`os.system`을 금지하는 테스트 포함), 네트워크를 쓰지 않습니다.
@@ -288,7 +288,7 @@ python3 -m human_ai_desk list                     # 4 modes, availability, recom
 python3 -m human_ai_desk init-sandbox             # generate for the recommended mode
 python3 -m human_ai_desk switch ai                # switch to AI workspace side + HUD
 python3 -m human_ai_desk status
-python3 -m unittest discover -s tests -v          # 163 tests
+python3 -m unittest discover -s tests -v          # 168 tests
 ```
 
 ### Tests
@@ -297,7 +297,7 @@ python3 -m unittest discover -s tests -v          # 163 tests
 python3 -m unittest discover -s tests -v
 ```
 
-163 tests, zero dependencies, ~1 second. No real keyboard/mouse access, no external commands executed, no network.
+168 tests, zero dependencies, ~1 second. No real keyboard/mouse access, no external commands executed, no network.
 
 ### License
 

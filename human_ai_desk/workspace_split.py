@@ -727,11 +727,16 @@ def load_state(home: Path) -> dict:
         raise StateError(f"state.json 형식이 올바르지 않습니다 ({path})")
     state = default_state()
     side = raw.get("side", "human")
-    if side not in SIDES:
+    if not isinstance(side, str) or side not in SIDES:
         raise StateError(f"state.json의 side가 올바르지 않습니다: {side!r}")
     mode = raw.get("mode")
-    if mode is not None and mode not in MODES:
-        raise StateError(f"state.json에 알 수 없는 모드가 있습니다: {mode!r}")
+    if mode is not None:
+        # Type-check before the dict membership test: a list/dict value would
+        # otherwise raise an uncaught TypeError (unhashable) instead of StateError.
+        if not isinstance(mode, str):
+            raise StateError(f"state.json의 mode가 문자열이 아닙니다: {mode!r}")
+        if mode not in MODES:
+            raise StateError(f"state.json에 알 수 없는 모드가 있습니다: {mode!r}")
     generated = raw.get("generated", {})
     if not isinstance(generated, dict):
         raise StateError("state.json의 generated 항목이 올바르지 않습니다.")

@@ -576,15 +576,60 @@ class TestKillSwitch(unittest.TestCase):
         self.assertEqual(len(events), 1)
         self.assertIn("mock", events[0]["error"])
 
-    def test_unblock_failure_recorded(self):
+    def test_unblock_failure_marks_release_failed_not_released(self):
         adapter = ks.MockInputAdapter(fail_on_unblock=True)
         k = ks.KillSwitch(timeout=30, adapter=adapter, home=self.home)
         k.arm()
+        self.assertFalse(k.release("manual"))
+        self.assertEqual(k.state, ks.SwitchState.RELEASE_FAILED)
+        self.assertTrue(adapter.blocked)
+        self.assertIsNone(k.released_at)
+        self.assertIn("mock", k.last_adapter_error)
+        st = k.status()
+        self.assertEqual(st["state"], "release_failed")
+        self.assertTrue(st["adapter_blocked"])
+        self.assertIn("잠금 해제 실패", ks.render_status(st))
+        events = util.read_audit(self.home, 50)
+        self.assertEqual(
+            len([e for e in events if e.get("event") == "adapter_unblock_failed"]), 1
+        )
+        self.assertEqual(len([e for e in events if e.get("event") == "release_failed"]), 1)
+        # A failed release is not terminal: calling release() again retries.
+        adapter.fail_on_unblock = False
         self.assertTrue(k.release("manual"))
         self.assertEqual(k.state, ks.SwitchState.RELEASED)
-        self.assertIn("mock", k.last_adapter_error)
-        events = [e for e in util.read_audit(self.home, 50) if e.get("event") == "adapter_unblock_failed"]
-        self.assertEqual(len(events), 1)
+        self.assertFalse(adapter.blocked)
+        self.assertEqual(adapter.unblock_count, 2)
+
+    def test_release_failed_blocks_rearm_and_wakes_waiters(self):
+        adapter = ks.MockInputAdapter(fail_on_unblock=True)
+        k = ks.KillSwitch(timeout=30, adapter=adapter, home=self.home)
+        k.arm()
+        self.assertFalse(k.release("manual"))
+        self.assertTrue(k.wait(0))  # waiters are woken so callers can report failure
+        with self.assertRaises(ks.AlreadyArmedError):
+            k.arm()
+        self.assertEqual(k.state, ks.SwitchState.RELEASE_FAILED)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux-only adapter")
+    def test_linux_unblock_failure_stays_failed_then_retry_succeeds(self):
+        fake = FakeXinput(SAMPLE_XINPUT, fail_enable={14})
+        adapter = ks.LinuxXinputAdapter(runner=fake, which=make_probe(("xinput",)), environ={})
+        k = ks.KillSwitch(
+            timeout=30, dry_run=False, adapter=adapter, confirm_live=True, home=self.home
+        )
+        k.arm()
+        self.assertTrue(adapter.blocked)
+        self.assertFalse(k.release("timeout"))
+        self.assertEqual(k.state, ks.SwitchState.RELEASE_FAILED)
+        self.assertTrue(adapter.blocked)
+        self.assertIn("14", str(k.last_adapter_error))
+        self.assertEqual(fake.disabled, {14})  # only the failing device stays disabled
+        fake.fail_enable.clear()
+        self.assertTrue(k.release("manual"))
+        self.assertEqual(k.state, ks.SwitchState.RELEASED)
+        self.assertFalse(adapter.blocked)
+        self.assertEqual(fake.disabled, set())
 
     def test_hotkey_release(self):
         k = ks.KillSwitch(timeout=60, home=self.home)
@@ -1534,6 +1579,41 @@ class TestCLI(unittest.TestCase):
         rc, out, err = run_cli(["status", "--home", str(self.home)])
         self.assertEqual(rc, 2)
         self.assertIn("state.json", err)
+
+    def test_state_json_non_string_mode_is_state_error(self):
+        bad = {"version": 1, "mode": [], "side": "human", "generated": {}, "history": []}
+        (self.home / "state.json").write_text(json.dumps(bad), encoding="utf-8")
+        with self.assertRaises(ws.StateError):
+            ws.load_state(self.home)
+        rc, out, err = run_cli(["status", "--home", str(self.home)])
+        self.assertEqual(rc, 2)
+        self.assertIn("mode", err)
+        self.assertNotIn("TypeError", err)
+        self.assertNotIn("Traceback", err)
+
+    def test_state_json_non_string_side_is_state_error(self):
+        bad = {"version": 1, "mode": None, "side": ["human"], "generated": {}, "history": []}
+        (self.home / "state.json").write_text(json.dumps(bad), encoding="utf-8")
+        with self.assertRaises(ws.StateError):
+            ws.load_state(self.home)
+        rc, out, err = run_cli(["status", "--home", str(self.home)])
+        self.assertEqual(rc, 2)
+        self.assertIn("side", err)
+
+    def test_killswitch_cli_exit_code_when_unblock_fails(self):
+        bad = ks.MockInputAdapter(fail_on_unblock=True)
+        with mock.patch.object(ks, "build_adapter", return_value=bad):
+            rc, out, err = run_cli(
+                ["killswitch", "--timeout", "0.1", "--adapter", "mock", "--home", str(self.home)]
+            )
+        self.assertEqual(rc, 2)
+        self.assertIn("잠금 해제 실패", out)
+        self.assertIn("오류:", err)
+        self.assertTrue(bad.blocked)  # never silently reported as released
+        self.assertEqual(bad.unblock_count, 1)  # no hidden retry behind the exit code
+        events = util.read_audit(self.home, 50)
+        self.assertEqual(events[-1]["event"], "release_failed")
+        self.assertNotIn("released", [e.get("event") for e in events])
 
 
 if __name__ == "__main__":

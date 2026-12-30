@@ -686,6 +686,9 @@ class SwitchState(str, Enum):
     DISARMED = "disarmed"
     ARMED = "armed"
     RELEASED = "released"
+    # The lock was told to release, but at least one input device could not be
+    # restored. The switch is NOT released; release() may be retried.
+    RELEASE_FAILED = "release_failed"
 
 
 class KillSwitch:
@@ -779,7 +782,11 @@ class KillSwitch:
     def arm(self) -> dict:
         """Acquire the lock and start the auto-release timer."""
         with self._lock:
-            if self.state == SwitchState.ARMED:
+            if self.state in (SwitchState.ARMED, SwitchState.RELEASE_FAILED):
+                if self.state == SwitchState.RELEASE_FAILED:
+                    raise AlreadyArmedError(
+                        "직전 잠금 해제가 완료되지 않았습니다. 입력 장치를 되돌린 뒤 release()를 먼저 재시도하세요."
+                    )
                 raise AlreadyArmedError("이미 잠금 상태입니다. 먼저 release()로 해제하세요.")
             self.hotkey_matcher.reset()
             self.click_matcher.reset()
@@ -814,9 +821,15 @@ class KillSwitch:
         self.release("timeout")
 
     def release(self, reason: str = "manual") -> bool:
-        """Release the lock. Idempotent: returns False if it was not armed."""
+        """Release the lock.
+
+        Idempotent: returns False if it was not armed. If the input adapter
+        cannot restore at least one device, the state becomes ``release_failed``
+        (never ``released``), the failure is recorded, ``False`` is returned and
+        the switch may be retried by calling ``release()`` again.
+        """
         with self._lock:
-            if self.state != SwitchState.ARMED:
+            if self.state not in (SwitchState.ARMED, SwitchState.RELEASE_FAILED):
                 return False
             timer = self._timer
             self._timer = None
@@ -829,7 +842,26 @@ class KillSwitch:
                 self.adapter.unblock()
             except Exception as exc:
                 self.last_adapter_error = str(exc)
-                self._log("adapter_unblock_failed", error=str(exc), adapter=self.adapter.name)
+                self.state = SwitchState.RELEASE_FAILED
+                self.release_reason = reason
+                self.deadline_iso = None
+                self._log(
+                    "adapter_unblock_failed",
+                    error=str(exc),
+                    adapter=self.adapter.name,
+                    reason=reason,
+                )
+                self._log(
+                    "release_failed",
+                    reason=reason,
+                    error=str(exc),
+                    adapter=self.adapter.name,
+                    dry_run=self.dry_run,
+                )
+                # Wake waiters so callers can report the failure instead of hanging.
+                self._release_event.set()
+                return False
+            self.last_adapter_error = None
             elapsed = 0.0
             if self._armed_mono is not None:
                 elapsed = max(0.0, self._clock() - self._armed_mono)
@@ -858,7 +890,7 @@ class KillSwitch:
     # -- release paths ----------------------------------------------------- #
     def feed_key(self, key: str) -> bool:
         """Feed a key event into the recovery hotkey matcher (dry-run / tests)."""
-        if self.state != SwitchState.ARMED:
+        if self.state not in (SwitchState.ARMED, SwitchState.RELEASE_FAILED):
             return False
         if self.hotkey_matcher.feed(key):
             return self.release("hotkey")
@@ -866,7 +898,7 @@ class KillSwitch:
 
     def feed_click(self, button: str = "left") -> bool:
         """Feed a mouse click into the triple-click release matcher (dry-run / tests)."""
-        if self.state != SwitchState.ARMED:
+        if self.state not in (SwitchState.ARMED, SwitchState.RELEASE_FAILED):
             return False
         if self.click_matcher.feed(button):
             return self.release("mouse_click")
@@ -912,7 +944,11 @@ class KillSwitch:
             return 0.0
 
     def wait(self, timeout: Optional[float] = None) -> bool:
-        """Block until released or ``timeout`` elapses. True if released."""
+        """Block until a release attempt finishes or ``timeout`` elapses.
+
+        Returns True when the wait ended because of a release attempt — check
+        ``state`` (``released`` vs ``release_failed``) for its outcome.
+        """
         return self._release_event.wait(timeout)
 
     def status(self) -> dict:
@@ -957,5 +993,13 @@ def render_status(status: Mapping[str, Any]) -> str:
         return head + "\n" + tail
     if state == "released":
         return f"🔓 [{mode}] 잠금 해제됨 (reason={status.get('release_reason')}, adapter={adapter})"
+    if state == "release_failed":
+        return (
+            f"⚠️ [{mode}] 잠금 해제 실패 — 입력 장치가 아직 차단된 상태일 수 있습니다 "
+            f"(reason={status.get('release_reason')}, adapter={adapter})\n"
+            f"   원인: {status.get('last_adapter_error')}\n"
+            "   조치: 장치를 수동으로 되돌린 뒤 release()를 다시 호출하세요 "
+            "(Linux: `xinput enable <id>`)."
+        )
     timeout = float(status.get("timeout", 0.0))
     return f"⏸️ [{mode}] 대기(disarmed) — adapter={adapter}, timeout={timeout:g}초"
