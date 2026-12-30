@@ -2,10 +2,24 @@
 
 **비상 키보드/입력 잠금 킬스위치 + 사람 작업창 ↔ AI 전용 작업공간 분리 런처 & 전환 HUD**
 
+*Zero-dependency Python 3 toolkit pairing an emergency input-lock killswitch with a human-desk ↔ AI-workspace separation launcher and switching HUD.*
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white)](#-기술-스택)
-[![Dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](#-기술-스택)
-[![Tests: 168 passing](https://img.shields.io/badge/tests-168%20passing-success.svg)](#-테스트)
+[![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white)](#-기술-스택--테스트)
+[![Dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](#-기술-스택--테스트)
+[![Tests: 168 passing](https://img.shields.io/badge/tests-168%20passing-success.svg)](#-기술-스택--테스트)
+
+**핵심 3줄 · Key features**
+- 비상 입력 잠금 킬스위치 — 항상 타임아웃(기본 60초·최대 600초), 4가지 해제 경로, 기본은 dry-run 시뮬레이션
+- 사람 작업창 ↔ AI 전용 작업공간 분리 4모드(`win-sandbox` · `win-virtual-desktop` · `rdp` · `linux-xvfb`)와 전환 HUD
+- 100% 로컬 · 생성 스크립트 자동 실행 없음 · 168개 단위 테스트
+
+**복붙 퀵스타트 · Quick start (30초)**
+```bash
+git clone https://github.com/lasesed-hub/human-ai-desk.git && cd human-ai-desk
+python3 -m human_ai_desk killswitch --demo   # 실제 입력 차단 없이 해제 경로 시연
+python3 -m unittest discover -s tests        # 168 tests
+```
 
 ---
 
@@ -310,3 +324,24 @@ python3 -m unittest discover -s tests -v
 - 이 도구는 OS의 입력 차단·가상 데스크톱·샌드박스·RDP·Xvfb 기능을 **사용자가 직접 실행하는 스크립트**로 조합하는 독립 오픈소스 프로젝트이며, 어떤 OS·보안 제품과도 제휴하지 않았습니다.
 - live 킬스위치는 실제 입력을 차단하므로 **반드시 짧은 타임아웃과 해제 경로를 먼저 확인**하고 사용하세요. 복구 방법은 위 "🔧 복구 방법" 절에 정리되어 있습니다.
 - Windows Sandbox·RDP·Windows 가상 데스크톱의 동작과 요구 사항은 Windows 버전·정책에 따라 달라질 수 있습니다. 사용 전 각 OS 공식 문서를 확인하세요.
+
+
+---
+
+## 🧰 More tools from @lasesed-hub
+
+무의존성(MIT) AI 생산성 툴 시리즈입니다. 하나가 도움이 됐다면 다른 툴도 둘러보고 ⭐를 눌러 주세요 — 해외 사용자를 위해 모든 README는 영문 + 한국어입니다.
+
+| Repo | What it does |
+|---|---|
+| [benefit-radar-kr](https://github.com/lasesed-hub/benefit-radar-kr) | Korean birthday perks, welfare programs & free contest deadlines in one PWA — [live demo](https://lasesed-hub.github.io/benefit-radar-kr/) |
+| [multi-ai-hub](https://github.com/lasesed-hub/multi-ai-hub) | Quota, task log & prompt handoff hub for ChatGPT / Claude / Gemini / Ollama (CLI + local dashboard) |
+| [handoff-at-14](https://github.com/lasesed-hub/handoff-at-14) | Writes a ready-to-paste `HANDOFF.md` when your AI budget hits 14% (Claude Code skill + CLI) |
+| [ai-quota-queue](https://github.com/lasesed-hub/ai-quota-queue) | Auto-pause → sequential queue scheduler that stops parallel AI calls from burning quota |
+| [thermal-governor-ai](https://github.com/lasesed-hub/thermal-governor-ai) | CPU/GPU thermal guardian: warn → throttle → pause → auto-resume (dry-run by default) |
+| [ps-agent-runner](https://github.com/lasesed-hub/ps-agent-runner) | Guarded PowerShell batch runner for isolated environments (dry-run by default) |
+| [human-ai-desk](https://github.com/lasesed-hub/human-ai-desk) **(this repo)** | Emergency input-lock killswitch + human desk ↔ AI workspace separation launcher & HUD |
+| [hallu-guard-testbed](https://github.com/lasesed-hub/hallu-guard-testbed) | Hallucination taxonomy, zero-trust claim verifier, replay detection, rollback & freeze |
+| [path-anchor-a](https://github.com/lasesed-hub/path-anchor-a) | Freezes project paths into `WORKSPACE_MAP.md` once so AI sessions stop hunting folders |
+
+If one of these saves you time, a ⭐ on the repo helps others find it.
